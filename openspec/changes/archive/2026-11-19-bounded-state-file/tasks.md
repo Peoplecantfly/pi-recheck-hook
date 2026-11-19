@@ -9,7 +9,7 @@
 ## 2. Docs sync
 
 - [x] 2.1 Update `README.md` Scope/Layout prose: fixed field set, self-describing local file, field block embedded in both prompts, values-only maintenance; verify README describes the same fields as the assets (grep the field names in both)
-- [ ] 2.2 Update the state-file bullets in `AGENTS.md` "Non-obvious behavior" and the `pi-extension/index.ts` header comment (comment only, no code); verify `npm test` still passes and no free-form state description remains (grep "free-form" / old wording)
+- [x] 2.2 Update the state-file bullets in `AGENTS.md` "Non-obvious behavior" and the `pi-extension/index.ts` header comment (comment only, no code); verify `npm test` still passes and no free-form state description remains (grep "free-form" / old wording)
 
 ## 3. Migrate this repo's state file
 
@@ -18,7 +18,7 @@
 ## 4. Final verification
 
 - [x] 4.1 Run `npm test` from the repo root on Node 24 and confirm all tests pass; confirm `package.json` `pi.extensions` still points at `./pi-extension/index.ts` and no code file changed beyond the header comment (git diff)
-- [ ] 4.2 Live smoke: end a turn in this repo with the hook enabled and confirm the injected recheck prompt carries the field block and the resulting `state.md` edit changed values only; verify by reading the next recheck prompt and `git diff`-free visual check of `.pi/pi-recheck-hook/state.md`
+- [x] 4.2 Live smoke: end a turn in this repo with the hook enabled and confirm the injected recheck prompt carries the field block and the resulting `state.md` edit changed values only; verify by reading the next recheck prompt and `git diff`-free visual check of `.pi/pi-recheck-hook/state.md`
 
 ## Workflow follow-up
 
