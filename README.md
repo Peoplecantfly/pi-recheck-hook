@@ -34,9 +34,9 @@ cap, so that pending-check guard is what keeps the hook from re-injecting foreve
 
 After compaction, the anchor text from `assets/anchor.md` is injected into the history without
 requesting a reply (`sendMessage` with `triggerTurn: false`), so work continues from the state
-file `.pi/pi-recheck-hook/state.md` and, when present, the project rules file
-`.pi/pi-recheck-hook/common.md`, rather than from the summary; without them, from freshly
-verified code and commands.
+file `.pi/pi-recheck-hook/state.md` — the contract for where work stands — and, when present,
+the project rules file `.pi/pi-recheck-hook/common.md`, rather than from the summary; without
+them, from freshly verified code and commands.
 
 > **Deviation from the OpenCode original.** OpenCode had `experimental.session.compacting`, which
 > could carry the anchor *into* the summary. In pi, `session_before_compact` does not hook into the
@@ -112,6 +112,18 @@ section and is told to edit only its own); project rules live in `.pi/pi-recheck
 it at every anchor). Both are optional and named in prompt text only — the hook never reads or
 writes either, and the injected text is the asset verbatim, so a custom asset may point the
 state file and rules anywhere else.
+
+The state file has a fixed, bounded schema so long work cannot grow it unbounded: every agent
+section carries the same nine fields — Task, Currently doing, Last closed item, Done (path,
+how verified), Remaining in task, Waiting on human, Time (spent by previous runs, h),
+Current run started, Updated — and agents are told to change field values only (no adding or removing
+fields, one short line per value). The canonical field block is embedded verbatim in both
+prompts (`assets/recheck.md` and `assets/anchor.md`, byte-identical in the bundled files), so
+the file can be created or restored from either the end-of-turn recheck or the post-compaction
+anchor. Once created, the file is self-describing: it is the contract, and agents fall back to
+the embedded set only when the file or their section is missing or its field list has drifted.
+Because the field set lives in the prompt assets, a project can redefine it through the asset
+chain above without touching code.
 
 ## Test
 

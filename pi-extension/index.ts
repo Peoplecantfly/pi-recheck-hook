@@ -37,6 +37,14 @@
  * optional. The injected text is the asset file verbatim (no marker
  * substitution): which path the model uses is whatever the asset says, so a
  * custom asset may point the state file and rules anywhere else.
+ * The state file is bounded by a fixed nine-field schema per agent section
+ * (2026-11-19 bounded-state-file rework): agents change field values only —
+ * no adding or removing fields, one short line per value. The canonical
+ * field block is embedded verbatim in BOTH bundled assets (byte-identical,
+ * pinned by a test), so the file can be created or restored from either the
+ * recheck or the anchor prompt; once created the file itself is the
+ * contract and the embedded set is the fallback for missing/drifted
+ * sections only.
  *
  * Subagent sessions are NOT skipped by default (2026-10-18 rework):
  * in-process children (e.g. @tintinweb/pi-subagents) load this extension

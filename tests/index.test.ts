@@ -20,6 +20,9 @@
 //     (project → global chain, default true) silences both hooks in exactly
 //     those sessions; the main session always runs when enabled.
 //   · /recheck enable|disable (runtime command) is tested in its own section.
+//   · Bounded state file: both assets embed a byte-identical canonical
+//     nine-field block; agents change field values only (no adding or
+//     removing fields), one `## <agent name>` section per agent.
 //
 // Note: the real extension's bundled dir always holds recheck.md/anchor.md,
 // so "project overrides global/bundled", "global when no project", and
@@ -447,6 +450,38 @@ test("bundled assets name the fixed state path and carry no session-id marker", 
 	assert.ok(bundledAnchor().includes(".pi/pi-recheck-hook/state.md"), "anchor must name .pi/pi-recheck-hook/state.md");
 	assert.ok(!bundledRecheck().includes("<session id>"), "recheck must not carry a <session id> marker");
 	assert.ok(!bundledAnchor().includes("<session id>"), "anchor must not carry a <session id> marker");
+});
+
+// The canonical state field set is embedded in BOTH assets (creation/restore
+// must work from either prompt). Extract the first fenced block of each asset
+// and require the two blocks to be byte-identical nine-field sets.
+function fieldBlock(text, label) {
+	const m = text.match(/^```[ \t]*\n([\s\S]*?)\n```/m);
+	assert.ok(m, `${label} must embed a fenced canonical field block`);
+	return m[1];
+}
+
+test("bundled assets embed an identical canonical state field block", () => {
+	const recheckBlock = fieldBlock(bundledRecheck(), "recheck");
+	const anchorBlock = fieldBlock(bundledAnchor(), "anchor");
+	assert.equal(anchorBlock, recheckBlock, "the field block must be byte-identical across both assets");
+	const fields = recheckBlock.split("\n");
+	assert.equal(fields.length, 9, "the canonical set has nine fields");
+	for (const name of [
+		"Task:",
+		"Currently doing:",
+		"Last closed item:",
+		"Done (path, how verified):",
+		"Remaining in task:",
+		"Waiting on human:",
+		"Time (spent by previous runs, h):",
+		"Current run started (date):",
+		"Updated (date '+%F %T'):",
+	]) {
+		assert.ok(fields.some((f) => f.startsWith(name)), `canonical set must include '${name}'`);
+	}
+	assert.ok(bundledRecheck().includes("do not add or remove fields"), "recheck must carry the values-only rule");
+	assert.ok(bundledAnchor().includes("do not add or remove fields"), "anchor must carry the values-only rule");
 });
 
 // ===================== Requirement: once-per-turn / skip semantics =====================

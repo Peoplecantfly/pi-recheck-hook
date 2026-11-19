@@ -47,6 +47,10 @@ support cannot run the tests or the extension.
   and do not assume the real `~/.pi` is consulted while they run.
 - **No asset cache (2026-10-16 rework).** `loadPrompt()` walks the asset chain on every call;
   there is no `promptsByCwd` memo anymore. Asset edits take effect on the next event.
+- **Extension code loads once per pi process** (jiti import at `core/extensions/loader.js:481`
+  plus pi's process-level `extensionCache`): a running pi does not pick up `index.ts` changes
+  until a new process, while asset text IS re-read from disk on every hook event — so prompt
+  edits apply on the next event but code edits need a restart.
 - **Asset resolution order** (first non-blank hit wins, checked per file):
   1. `$PI_RECHECK_ASSETS_DIR` (if set)
   2. `<cwd>/.pi/pi-recheck-hook/assets`
@@ -64,7 +68,15 @@ support cannot run the tests or the extension.
   asset may point the state file and rules anywhere else; the bundled assets name the fixed
   paths above (what the verbatim tests pin). The model keeps the file itself and is told to
   re-read the file before writing and edit only its own `## <agent name>` section — that
-  contains the read-modify-write race to a single section.
+  contains the read-modify-write race to a single section. Since the bounded-state-file
+  rework (2026-11-19) each section carries a fixed nine-field set (Task; Currently doing;
+  Last closed item; Done (path, how verified); Remaining in task; Waiting on human; Time
+  (spent by previous runs, h); Current run started; Updated) — agents change values only
+  (no adding/removing fields, one short line per value). The canonical field block is
+  embedded verbatim in BOTH `assets/recheck.md` and `assets/anchor.md` (byte-identical — a
+  test pins it), so the file can be created or restored from either prompt; once created the
+  file is self-describing and IS the contract, the embedded set being the fallback for
+  missing or drifted sections only.
 - **No auto-turn cap in pi 1.3.0 — the recheck loop brake is in the hook.** There is no
   `maxTurns`/`maxIterations` anywhere in the installed pi dist; `agent_before_settle` fires again
   after every auto-turn (`_runBeforeSettleBoundary`, `agent-session.js:1538`).
