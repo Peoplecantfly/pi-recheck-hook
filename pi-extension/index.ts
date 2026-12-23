@@ -32,11 +32,18 @@
  *
  * The task-file layout gate is gone (2026-10-16 rework) and no task paths
  * remain in code or prompts. State lives in `.pi/pi-recheck-hook/state.md`,
- * project rules in `.pi/pi-recheck-hook/common.md` — the prompt text names
- * them only; the hook never reads, writes or creates them, and both are
- * optional. The injected text is the asset file verbatim (no marker
- * substitution): which path the model uses is whatever the asset says, so a
- * custom asset may point the state file and rules anywhere else.
+ * project rules in `.pi/pi-recheck-hook/common.md`. The hook bootstraps the
+ * project dir on the first enabled hook event (ensureProjectStateDir):
+ * it creates `.pi/pi-recheck-hook/`, writes a `settings.json` (materializing
+ * the effective config: enabled true + resolved subagents) if that file is
+ * missing, and creates a `state.md` skeleton if missing — so the state file
+ * is writable from the very first turn even when enabled only globally. It
+ * is idempotent and never overwrites an existing settings.json. It never
+ * touches the CONTENT of state.md (the model owns its sections and fields)
+ * and never reads or writes common.md; both stay model-managed. The injected
+ * text is the asset file verbatim (no marker substitution): which path the
+ * model uses is whatever the asset says, so a custom asset may point the
+ * state file and rules anywhere else.
  * The state file is bounded by a fixed nine-field schema per agent section
  * (2026-11-19 bounded-state-file rework): agents change field values only —
  * no adding or removing fields, one short line per value. The canonical
@@ -144,6 +151,39 @@ function isChildSession(ctx: ExtensionContext): boolean {
 		return Boolean(header?.parentSession);
 	} catch {
 		return false;
+	}
+}
+
+/**
+ * Bootstrap the project state dir on the first enabled hook event. Creates
+ * `.pi/pi-recheck-hook/`, materializes a `settings.json` (effective config:
+ * enabled true + resolved subagents) if missing, and a `state.md` skeleton
+ * if missing — so the state file is writable from the first turn even when
+ * the hooks are enabled only globally. Idempotent: existing files are never
+ * overwritten (a broken settings.json stays as-is; readFlag already treats
+ * it as absent). Never throws — a failed fs op must not break the hook.
+ */
+function ensureProjectStateDir(cwd: string): void {
+	try {
+		const dir = join(cwd, CONFIG_DIR);
+		mkdirSync(dir, { recursive: true });
+
+		const settingsPath = join(dir, "settings.json");
+		if (!existsSync(settingsPath)) {
+			// We only reach here when isEnabled is true, so materializing
+			// enabled:true is accurate; subagents mirrors the resolved flag.
+			const settings = { enabled: true, subagents: areSubagentsEnabled(cwd) };
+			writeFileSync(settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
+		}
+
+		const statePath = join(dir, "state.md");
+		if (!existsSync(statePath)) {
+			// Skeleton only — the model owns the content and the per-agent
+			// sections; we just guarantee the file exists so it is writable.
+			writeFileSync(statePath, "# pi-recheck-hook state\n");
+		}
+	} catch {
+		// Never throw: a failed fs op must not break the hook.
 	}
 }
 
@@ -255,6 +295,10 @@ export default function (pi: ExtensionAPI) {
 			// additionally need the settings "subagents" flag (default true).
 			if ((isSubagentSession(process.env) || isChildSession(ctx)) && !areSubagentsEnabled(ctx.cwd)) return;
 
+			// Ensure the project state dir + settings + state.md skeleton exist
+			// before anything else, so the state file is writable from turn one.
+			ensureProjectStateDir(ctx.cwd);
+
 			const recheck = loadPrompt(ctx.cwd, "recheck.md");
 			if (!recheck) return; // no prompt file anywhere → stay silent
 
@@ -305,6 +349,9 @@ export default function (pi: ExtensionAPI) {
 			if (!isEnabled(ctx.cwd)) return;
 			// Same subagent gate as the recheck hook (see above).
 			if ((isSubagentSession(process.env) || isChildSession(ctx)) && !areSubagentsEnabled(ctx.cwd)) return;
+
+			// Same bootstrap as the recheck hook (idempotent).
+			ensureProjectStateDir(ctx.cwd);
 
 			const anchor = loadPrompt(ctx.cwd, "anchor.md");
 			if (!anchor) return;

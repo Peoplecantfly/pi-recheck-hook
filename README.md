@@ -109,9 +109,15 @@ The old task-file gate was removed in the 2026-10-16 rework; task paths are gone
 code and prompts alike. State is one file per project dir: `.pi/pi-recheck-hook/state.md`,
 shared by the main session and every subagent in that cwd (each agent owns one `## <agent name>`
 section and is told to edit only its own); project rules live in `.pi/pi-recheck-hook/common.md` (the model is told to re-read
-it at every anchor). Both are optional and named in prompt text only — the hook never reads or
-writes either, and the injected text is the asset verbatim, so a custom asset may point the
-state file and rules anywhere else.
+it at every anchor). `state.md` and `common.md` stay model-managed: the hook never touches the
+CONTENT of `state.md` (agents own their sections and fields) and never reads or writes
+`common.md`. But on the first enabled hook event the hook bootstraps the project dir — it
+creates `.pi/pi-recheck-hook/`, writes a `settings.json` (the effective config: `enabled: true`
+plus the resolved `subagents` flag) if that file is missing, and creates a `state.md` skeleton
+if missing — so the state file is writable from the very first turn even when the hooks are
+enabled only globally. The bootstrap is idempotent and never overwrites an existing
+`settings.json` or `state.md`. The injected text is the asset verbatim, so a custom asset may
+point the state file and rules anywhere else.
 
 The state file has a fixed, bounded schema so long work cannot grow it unbounded: every agent
 section carries the same nine fields — Task, Currently doing, Last closed item, Done (path,

@@ -15,5 +15,6 @@ Current run started (date): —
 Updated (date '+%F %T'): —
 ```
 Set `Updated` to the current date and time on every update.
+Then bring the task list you are working from — the `todo` tasks or the current openspec change's `tasks.md` — in line: mark an item as completed there only if you actually completed it this run and verified it by your own commands or file reads (not by assumption); never mark done anything you did not do.
 Found a discrepancy: fix the answer and say what you fixed. Ran out of the five actions: answer "Rechecked partially" and what you did not verify.
 Everything matches: answer with the single line "Rechecked" and do nothing else.

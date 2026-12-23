@@ -799,6 +799,110 @@ test("/recheck with a broken settings dir must not throw", async () => {
 	await commands.recheck.handler("on", ctx);
 });
 
+// ===================== Requirement: project state dir bootstrap =====================
+//
+// On the first enabled hook event the hook bootstraps the project dir:
+// mkdir -p .pi/pi-recheck-hook, write settings.json (the effective config)
+// if missing, create a state.md skeleton if missing. Idempotent, never
+// overwrites existing files, never throws, and skipped when disabled.
+
+const STATE_SKELETON = "# pi-recheck-hook state\n";
+
+test("bootstrap: enabled project gets dir + state.md; existing settings.json preserved", () => {
+	clearEnv();
+	const cwd = enabledProject(); // settings.json already present: {"enabled": true}
+	const dir = join(cwd, ".pi", "pi-recheck-hook");
+	const settingsPath = join(dir, "settings.json");
+	const statePath = join(dir, "state.md");
+	assert.ok(!existsSync(statePath), "precondition: no state.md yet");
+	const { handlers } = setup();
+	handlers.agent_before_settle(assistantSettle("boot-1"), { cwd });
+	assert.ok(existsSync(dir), "bootstrap must create .pi/pi-recheck-hook");
+	assert.equal(readFileSync(settingsPath, "utf8"), ENABLED, "an existing settings.json must not be overwritten");
+	assert.ok(existsSync(statePath), "bootstrap must create state.md");
+	assert.equal(readFileSync(statePath, "utf8"), STATE_SKELETON, "state.md must start as the skeleton");
+});
+
+test("bootstrap: enabled only globally materializes project settings.json + state.md", async () => {
+	clearEnv();
+	const home = makeHome({ settings: ENABLED });
+	const cwd = makeProject(); // no project settings.json, no .pi at all
+	const dir = join(cwd, ".pi", "pi-recheck-hook");
+	assert.ok(!existsSync(join(cwd, ".pi")), "precondition: no .pi dir yet");
+	await withHome(home, () => {
+		const { handlers } = setup();
+		handlers.agent_before_settle(assistantSettle("boot-global"), { cwd });
+	});
+	assert.ok(existsSync(dir), "bootstrap must create the project dir when enabled only globally");
+	assert.equal(
+		readFileSync(join(dir, "settings.json"), "utf8"),
+		'{\n  "enabled": true,\n  "subagents": true\n}\n',
+		"bootstrap must materialize the effective config (enabled true, resolved subagents)",
+	);
+	assert.equal(
+		readFileSync(join(dir, "state.md"), "utf8"),
+		STATE_SKELETON,
+		"state.md must be created so it is writable from the first turn",
+	);
+});
+
+test("bootstrap: anchor hook alone bootstraps; existing model-owned state.md is preserved", async () => {
+	clearEnv();
+	const home = makeHome({ settings: ENABLED });
+	const cwd = makeProject();
+	const statePath = join(cwd, ".pi", "pi-recheck-hook", "state.md");
+	// Seed a model-owned state.md with real content: bootstrap must not clobber it.
+	mkdirSync(dirname(statePath), { recursive: true });
+	writeFileSync(statePath, "# state\n\n## main\nTask: real work\n");
+	await withHome(home, () => {
+		const { handlers } = setup();
+		handlers.session_compact(compactEvent("boot-anchor"), { cwd });
+		// A second hook event (recheck) must not rewrite the existing files.
+		handlers.agent_before_settle(assistantSettle("boot-anchor-2"), { cwd });
+	});
+	assert.equal(
+		readFileSync(statePath, "utf8"),
+		"# state\n\n## main\nTask: real work\n",
+		"an existing model-owned state.md must never be overwritten by the bootstrap",
+	);
+});
+
+test("bootstrap: never overwrites an existing settings.json (subagents survives)", () => {
+	clearEnv();
+	const cwd = makeProject({ settings: '{"enabled": true, "subagents": false}' });
+	const { handlers } = setup();
+	handlers.agent_before_settle(assistantSettle("boot-sub"), { cwd });
+	assert.equal(
+		readFileSync(join(cwd, ".pi", "pi-recheck-hook", "settings.json"), "utf8"),
+		'{"enabled": true, "subagents": false}',
+		"an existing settings.json (even with subagents:false) must be preserved verbatim",
+	);
+});
+
+test("bootstrap: skipped when disabled — no dir, no settings.json, no state.md", async () => {
+	clearEnv();
+	const cwd = makeProject(); // no settings.json
+	await withHome(makeHome(), () => {
+		const { handlers } = setup();
+		handlers.agent_before_settle(assistantSettle("boot-off"), { cwd });
+		handlers.session_compact(compactEvent("boot-off"), { cwd });
+	});
+	assert.ok(!existsSync(join(cwd, ".pi", "pi-recheck-hook")), "disabled hooks must not create the project dir");
+	assert.ok(!existsSync(join(cwd, ".pi", "pi-recheck-hook", "settings.json")), "disabled hooks must not write settings.json");
+	assert.ok(!existsSync(join(cwd, ".pi", "pi-recheck-hook", "state.md")), "disabled hooks must not write state.md");
+});
+
+test("bootstrap: a broken cwd must not throw", () => {
+	clearEnv();
+	process.env.PI_RECHECK = "1"; // force-on so the hook reaches the bootstrap
+	const { handlers } = setup();
+	// /dev/null/x is under a non-directory: mkdir under it must fail into the
+	// bootstrap's catch. Never use /proc paths for this: mkdir under /proc
+	// hangs this sandbox (observed: 90s timeout on exactly that case).
+	const res = handlers.agent_before_settle(assistantSettle("boot-broken"), { cwd: join("/dev/null", "x") });
+	assert.ok(res && res.entries, "the hook must still run on a broken cwd (bootstrap failure is swallowed)");
+});
+
 // ===================== Pinned pi 1.3.0 contract (re-verify on pi bump) =====================
 //
 // These are the exact names and shapes the extension relies on, verified against
